@@ -61,7 +61,7 @@ app.get('/todos/:id', (req, res, next) => {
         if (isNaN(id)) {
             throw new Error('Invalid todo ID');
         }
-        
+
         const todo = todos.find(todo => todo.id === id);
 
         if (!todo) {
@@ -80,7 +80,7 @@ app.get('/todos/:id', (req, res, next) => {
 app.post('/todos', validateTodo, (req, res, next) => {
     try {
         console.log(req.body);
-        
+
         const { task } = req.body || {};
 
     if (typeof task !== 'string' || task.trim().length <= 2) {
@@ -128,7 +128,7 @@ app.delete('/todos/:id', (req, res, next) => {
     }
 
     res.status(204).send();
-    
+
 } catch (error) {
     next(error);
 }
