@@ -8,7 +8,9 @@ const cors = require('cors');
 const logrequest = require('./Middlewares/logger');
 const helmet = require('helmet');
 const app = express();
+const connectDB = require('./database/db'); // Connect to MongoDB
 
+const Todo = require("./models/todo.model");
 // Enable CORS for all routes (important for frontend + deployment)
 app.use(cors());
 app.use(helmet());
@@ -16,6 +18,7 @@ app.use(logrequest); // Custom logger middleware
 
 // Body parsing middleware
 app.use(express.json());
+
 
 // ====================== ROOT ROUTE ======================
 app.get('/', (req, res) => {
@@ -38,31 +41,32 @@ app.get('/', (req, res) => {
 
 // ====================== TODOS ROUTES ======================
 
-let todos = [
-    { id: 1, task: 'learn node.js', completed: false },
-    { id: 2, task: 'build CRUD API', completed: false }
-];
+
 
 // GET all todos
-app.get('/todos', (req, res) => {
-    res.status(200).json(todos);
+app.get('/todos', async (req, res, next) => {
+    try {
+        const todos = await Todo.find().sort({ createdAt: -1 });
+        res.status(200).json(todos);
+    } catch (error) {
+        next(error);
+    }
 });
 
 // GET active todos
-app.get('/todos/active', (req, res) => {
-    const activeTodos = todos.filter(todo => todo.completed === false);
-    res.status(200).json(activeTodos);
+app.get('/todos/active',async (req, res,next) => {
+    try {
+        const activeTodos = await Todo.find({ completed: false });
+        res.status(200).json(activeTodos);
+    } catch (error) {
+        next(error);
+    }
 });
 
 // GET one todo by ID
-app.get('/todos/:id', (req, res, next) => {
+app.get('/todos/:id', async (req, res, next) => {
     try {
-        const id = parseInt(req.params.id, 10);
-        if (isNaN(id)) {
-            throw new Error('Invalid todo ID');
-        }
-
-        const todo = todos.find(todo => todo.id === id);
+        const todo = await Todo.findById(req.params.id);
 
         if (!todo) {
             return res.status(404).json({ message: 'Todo not found' });
@@ -77,61 +81,47 @@ app.get('/todos/:id', (req, res, next) => {
 
 
 // POST new todo
-app.post('/todos', validateTodo, (req, res, next) => {
+app.post('/todos', validateTodo, async (req, res, next) => {
     try {
-        console.log(req.body);
-
-        const { task } = req.body || {};
-
-    if (typeof task !== 'string' || task.trim().length <= 2) {
-        return res.status(400).json({ message: 'please provide the task'
-             });
-    }
-
-    const newTodo = {
-        id: todos.length + 1,
-        ...req.body
-    };
-    todos.push(newTodo);
-    res.status(201).json(newTodo);
+        const { task, completed = false } = req.body;
+        const newTodo = await Todo.create({ task, completed });
+        res.status(201).json(newTodo);
     } catch (error) {
         next(error);
     }
 });
 
 // PATCH update todo
-app.patch('/todos/:id', validateTodoPatch, (req, res, next) => {
-    try {const id = parseInt(req.params.id);
-    const todo = todos.find(t => t.id === id);
+app.patch('/todos/:id', validateTodoPatch, async (req, res, next) => {
+    try {
+        const updatedTodo = await Todo.findByIdAndUpdate(req.params.id, req.body, {
+            new: true,
+            runValidators: true,
+        });
 
-    if (!todo) {
-        return res.status(404).json({ message: 'Todo not found' });
+        if (!updatedTodo) {
+            return res.status(404).json({ message: 'Todo not found' });
+        }
+
+        res.status(200).json(updatedTodo);
+    } catch (error) {
+        next(error);
     }
-
-    Object.assign(todo, req.body);
-    res.status(200).json(todo);
-} catch (error) {
-    next(error);
-}
 });
 
 // DELETE todo
-app.delete('/todos/:id', (req, res, next) => {
+app.delete('/todos/:id', async (req, res, next) => {
     try {
-        const id = parseInt(req.params.id);
-        const initialLength = todos.length;
+        const deletedTodo = await Todo.findByIdAndDelete(req.params.id);
 
-    todos = todos.filter(t => t.id !== id);
+        if (!deletedTodo) {
+            return res.status(404).json({ error: 'Todo not found' });
+        }
 
-    if (todos.length === initialLength) {
-        return res.status(404).json({ error: 'Todo not found' });
+        res.status(204).send();
+    } catch (error) {
+        next(error);
     }
-
-    res.status(204).send();
-
-} catch (error) {
-    next(error);
-}
 });
 
 // Error handler must be registered after all routes.
@@ -139,8 +129,19 @@ app.use(errorHandler);
 
 
 // ====================== START SERVER ======================
-const PORT = process.env.PORT || 4000;
+const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log(`✅ Server listening on port ${PORT}`);
-});
+
+
+const start = async () => {
+    try {
+        await connectDB();
+        app.listen(PORT, () => {
+            console.log(`✅ Server listening on port ${PORT}`);
+        });
+    } catch (error) {
+        console.error('Failed to start server:', error.message);
+        process.exit(1);
+    }
+};
+start();
